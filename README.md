@@ -231,10 +231,10 @@ npm run dev
 2. 把 Web 产物放到 `C:\tracear-demo\public\`。
 3. 把证书放到 `C:\tracear-demo\certs\cert.pem` / `key.pem`。
 4. 复制 `Caddyfile`、`run-caddy.bat`、`run-service.bat`。
-5. 防火墙放行 `9443`（Web）和 `8787`（服务）。
+5. 防火墙放行 `19830`（Web）；`8787` 只绑定 `127.0.0.1`，不需要对外放行。
 6. 用计划任务以 `SYSTEM` 身份开机启动两个 bat。
 
-打开：`https://<host>:9443/`。
+打开：`https://<host>:19830/`。
 
 ### Linux / nginx
 
@@ -255,6 +255,7 @@ location /sharp-api/ {
 |---|---|---|
 | `SHARP_MODEL` | `C:\sharp-bench\sharp-fp16.xml` | OpenVINO IR |
 | `SHARP_DEVICE` | `GPU` | `CPU` / `GPU` / `GPU.0` |
+| `SHARP_HOST` | `127.0.0.1` | 服务绑定地址（只给同机反代用） |
 | `SHARP_PORT` | `8787` | 服务端口 |
 | `SHARP_CACHE` | `C:\sharp-service\cache` | 服务端 PLY 缓存 |
 | `SHARP_CHECKPOINT` | `sharp_2572gikvuh.pt` | PyTorch 后端权重 |
