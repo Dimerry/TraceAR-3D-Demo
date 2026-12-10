@@ -194,8 +194,8 @@ POST /predict
      -> application/octet-stream: SHARP 3DGS .ply
 ```
 
-Web 端默认请求同源的 `/sharp-api/predict`，由反向代理转到 `127.0.0.1:8787`。
-如果服务和 Web 不在同一台机器，把 `/sharp-api/` 代理到实际地址即可。
+Web 端请求同源的 `/sharp-api/predict`，由同一台机器上的反向代理转到 `127.0.0.1:8787`。
+Web 与 3DGS 服务部署在同一台机器上。
 
 ## 3. 构建 Web
 
