@@ -163,9 +163,9 @@ curl http://127.0.0.1:8787/healthz
 | i5-13500 CPU | 41.3 s |
 | UHD 770 | 不可用（推理挂死） |
 
-## 2B. CUDA：PyTorch 后端
+## 2B. NVIDIA / AMD：PyTorch 后端
 
-`serve_torch.py` 直接使用 Apple 的 PyTorch 模型，适合 NVIDIA CUDA 用户。
+`serve_torch.py` 直接使用 Apple 的 PyTorch 模型，适合 NVIDIA CUDA 用户；Linux 上的 AMD ROCm 也走同一路径（PyTorch ROCm 沿用 CUDA API）。
 
 ```bash
 # 在 ml-sharp clone 里
@@ -179,7 +179,21 @@ python service/serve_torch.py
 
 **CPU 用户推荐用这个后端**（质量与官方实现一致），只是速度慢于 GPU。
 
-> CUDA 路径没有在 CUDA 机器上实测；模型前向与 Apple 官方实现相同，后处理用本仓库的 numpy 版本。
+### AMD（ROCm，仅 Linux）
+
+PyTorch 的 ROCm 版本对外仍使用 `cuda` 设备名：
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/rocm6.2
+# 按你的 ROCm 版本选 wheel
+set SHARP_CHECKPOINT=/path/to/sharp_2572gikvuh.pt
+set SHARP_DEVICE=cuda
+python service/serve_torch.py
+```
+
+Windows 上的 AMD 显卡没有官方 ROCm 支持；本仓库不支持 DirectML。Windows + A 卡请用 CPU 后端，或改用 Linux。
+
+> NVIDIA CUDA 和 AMD ROCm 路径都没有在对应硬件上实测；模型前向与 Apple 官方实现相同，后处理用本仓库的 numpy 版本。
 
 ## 服务 API
 
