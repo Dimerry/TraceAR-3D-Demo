@@ -1,0 +1,10 @@
+{
+  "name": "tracear-3d-demo",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "build:sdk": "npm run build --workspace @tracear/sdk",
+    "dev": "npm run build:sdk && npm run dev --workspace tracear-demo",
+    "build": "npm run build:sdk && npm run build --workspace tracear-demo"
+  }
+}

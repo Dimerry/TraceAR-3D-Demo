@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>目标检测</title>
+    <link rel="stylesheet" href="/src/debug.css" />
+  </head>
+  <body>
+    <div class="pad">
+      <div class="row">
+        <label class="file-label">
+          上传标志物
+          <input type="file" id="marker-file" accept="image/*" />
+        </label>
+        <button id="btn-start" class="btn" disabled>启动相机</button>
+      </div>
+      <p id="marker-info" class="muted small">还没有生成 marker。</p>
+
+      <div class="log-head">
+        <button class="btn copy-log">复制日志</button>
+        <button class="btn clear-log">清空日志</button>
+      </div>
+      <pre id="log" class="muted small"></pre>
+    </div>
+
+    <div id="stage" hidden>
+      <div id="ar-container"><canvas id="overlay"></canvas></div>
+      <div id="stage-log-wrap">
+        <div class="log-head">
+          <button class="btn copy-log">复制日志</button>
+          <button class="btn clear-log">清空日志</button>
+        </div>
+        <pre id="stage-log" class="muted small"></pre>
+      </div>
+    </div>
+
+    <script type="module" src="/src/detect.ts"></script>
+  </body>
+</html>

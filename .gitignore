@@ -1,0 +1,14 @@
+node_modules/
+dist/
+__pycache__/
+.venv/
+*.log
+*.pt
+*.onnx
+*.ply
+*.bin
+*.xml
+certs/
+*.pem
+*.key
+.DS_Store

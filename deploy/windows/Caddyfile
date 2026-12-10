@@ -1,0 +1,18 @@
+{
+	admin off
+}
+
+https://:9443 {
+	tls C:/tracear-demo/certs/cert.pem C:/tracear-demo/certs/key.pem
+	root * C:/tracear-demo/public
+	encode gzip
+
+	@sharp path /sharp-api/*
+	handle @sharp {
+		uri strip_prefix /sharp-api
+		reverse_proxy 127.0.0.1:8787
+	}
+	handle {
+		file_server
+	}
+}

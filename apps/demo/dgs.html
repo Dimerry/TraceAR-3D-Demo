@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#08090c" />
+    <title>3DGS 扫描</title>
+    <link rel="stylesheet" href="/src/debug.css" />
+  </head>
+  <body>
+    <div class="pad">
+      <div id="setup">
+        <div class="row">
+          <label class="file-label">选择照片<input id="photo-input" type="file" accept="image/*" /></label>
+          <button id="start-btn" class="btn" disabled>启动相机</button>
+        </div>
+        <p id="setup-status" class="muted small" style="margin:8px 0 0;">
+          选择一张照片，识别目标与 3DGS 会自动准备。
+        </p>
+      </div>
+
+      <div class="log-head">
+        <button class="btn copy-log">复制日志</button>
+        <button class="btn clear-log">清空日志</button>
+      </div>
+      <pre id="scan-log" class="muted small"></pre>
+    </div>
+
+    <div id="stage" hidden>
+      <div id="ar-root">
+        <div id="joystick" hidden><div id="joystick-knob"></div></div>
+        <div id="ar-status"></div>
+      </div>
+      <div id="stage-log-wrap">
+        <div class="log-head">
+          <button class="btn copy-log">复制日志</button>
+          <button class="btn clear-log">清空日志</button>
+        </div>
+        <pre id="stage-log" class="muted small"></pre>
+      </div>
+    </div>
+
+    <script type="module" src="/src/scan.ts"></script>
+  </body>
+</html>
