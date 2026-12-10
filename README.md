@@ -12,10 +12,10 @@
 
 | 你的硬件 | 用哪条路 |
 |---|---|
-| Intel CPU | OpenVINO + `SHARP_DEVICE=CPU` |
+| Intel CPU | `serve_torch.py` + CPU PyTorch（推荐）；OpenVINO CPU 仅用于基准 |
 | Intel Arc 独显（B580 等） | OpenVINO + `SHARP_DEVICE=GPU` |
 | NVIDIA CUDA | `serve_torch.py` + CUDA 版 PyTorch |
-| 没有独显 | OpenVINO CPU，或 `serve_torch.py` + CPU PyTorch |
+| 没有独显 | 同 Intel CPU：PyTorch CPU（推荐） |
 
 不论哪条路，Web 端都需要 **HTTPS** 才能打开摄像头（`localhost` 除外）。
 
@@ -79,7 +79,7 @@ SHARP 由 Apple 发布：
 
 - 代码：<https://github.com/apple/ml-sharp>
 - 模型：`sharp_2572gikvuh.pt`
-- **模型许可是 Research Purposes，非商业**（见其 `LICENSE_MODEL`）
+- **模型许可是 Research Purposes，非商业**（见其 `LICENSE_MODEL`）。
 
 本项目不重新分发模型。商用前必须自行取得授权。
 
@@ -102,12 +102,12 @@ curl -L -o sharp_2572gikvuh.pt \
   https://ml-site.cdn-apple.com/models/sharp/sharp_2572gikvuh.pt
 ```
 
-## 2A. Intel / CPU：OpenVINO（推荐给 Arc 独显）
+## 2A. Intel GPU：OpenVINO（Arc 独显）
 
 `serve.py` 使用 OpenVINO 运行导出的 IR。适用于：
 
-- Intel CPU
 - Intel Arc 独显（如 B580）
+- Intel CPU 仅用于性能基准；输出质量明显差于 PyTorch，不推荐实际使用
 - Intel 核显（UHD 770 实测不可用）
 
 ### 安装
@@ -178,7 +178,7 @@ set SHARP_DEVICE=cuda
 python service/serve_torch.py
 ```
 
-CPU 也可以（把 `SHARP_DEVICE` 设为 `cpu`），但速度远慢于 GPU。
+**CPU 用户推荐用这个后端**（质量与官方实现一致），只是速度慢于 GPU。
 
 > CUDA 路径没有在 CUDA 机器上实测；模型前向与 Apple 官方实现相同，后处理用本仓库的 numpy 版本。
 
@@ -249,7 +249,7 @@ npm run dev
 5. 防火墙放行 `9443`（Web）和 `8787`（服务）。
 6. 用计划任务以 `SYSTEM` 身份开机启动两个 bat。
 
-打开：`https://<host>:9443/`
+打开：`https://<host>:9443/`。
 
 ### Linux / nginx
 
@@ -300,11 +300,11 @@ location /sharp-api/ {
 
 ## 第三方组件
 
-- [TraceAR SDK](packages/tracear)：MIT，上游 <https://github.com/CagKebabi/TraceAR>，维护分支 <https://github.com/Dimerry/TraceAR>
-  - 当前 SDK 版本：`0.4.2-photon.1`
-  - 本仓库的 SDK 源码额外包含一个 `pause()/resume()` 补丁，用于手动探索模式
-- [@mkkellogg/gaussian-splats-3d](https://github.com/mkkellogg/GaussianSplats3D)：MIT
-- [Poppins](https://fonts.google.com/specimen/Poppins)：SIL OFL 1.1（见 `apps/demo/public/fonts/`）
-- [Caddy](https://caddyserver.com/)：Apache-2.0（部署时单独下载）
+- [TraceAR SDK](packages/tracear)：MIT，上游 <https://github.com/CagKebabi/TraceAR>，维护分支 <https://github.com/Dimerry/TraceAR>。
+  - 当前 SDK 版本：`0.4.2-photon.1`。
+  - 本仓库的 SDK 源码额外包含一个 `pause()/resume()` 补丁，用于手动探索模式。
+- [@mkkellogg/gaussian-splats-3d](https://github.com/mkkellogg/GaussianSplats3D)：MIT。
+- [Poppins](https://fonts.google.com/specimen/Poppins)：SIL OFL 1.1（见 `apps/demo/public/fonts/`）。
+- [Caddy](https://caddyserver.com/)：Apache-2.0（部署时单独下载）。
 
 本项目代码：MIT，见 [LICENSE](LICENSE)。
