@@ -12,10 +12,9 @@
 
 | 你的硬件 | 用哪条路 |
 |---|---|
-| Intel CPU | `serve_torch.py` + CPU PyTorch（推荐）；OpenVINO CPU 仅用于基准 |
-| Intel Arc 独显（B580 等） | OpenVINO + `SHARP_DEVICE=GPU` |
 | NVIDIA CUDA | `serve_torch.py` + CUDA 版 PyTorch |
-| 没有独显 | 同 Intel CPU：PyTorch CPU（推荐） |
+| Intel Arc 独显 | OpenVINO + `SHARP_DEVICE=GPU` |
+| 没有独显 | `serve_torch.py` + CPU PyTorch |
 
 不论哪条路，Web 端都需要 **HTTPS** 才能打开摄像头（`localhost` 除外）。
 
@@ -216,23 +215,9 @@ npm run dev
 
 产物在 `apps/demo/dist/`，包含 `index.html`、`debug.html`、`detect.html`、`dgs.html`。
 
-### 示例素材（可选）
-
-`debug.html` 里的示例按钮会读取：
-
-```
-/sharp-input/photo.jpg
-/sharp-output/photo.ply
-/sharp-output/photo-147k.ply
-/sharp-output/photo-390k.ply
-/sharp-output/metric-*.ply
-```
-
-把它们放进 `apps/demo/public/` 下的同名路径即可（构建后就是 Web 根目录）；仓库不包含这些文件。
-
 ## 4. 部署
 
-### Windows 原生（Arc B580）
+### Windows 原生
 
 `deploy/windows/` 里有：
 
