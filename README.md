@@ -301,7 +301,7 @@ location /sharp-api/ {
 ## 第三方组件
 
 - [TraceAR SDK](packages/tracear)：MIT，上游 <https://github.com/CagKebabi/TraceAR>，维护分支 <https://github.com/Dimerry/TraceAR>。
-  - 当前 SDK 版本：`0.4.2-photon.1`。
+  - 当前 SDK 版本：`0.4.3-photon.1`。
   - 本仓库的 SDK 源码额外包含一个 `pause()/resume()` 补丁，用于手动探索模式。
 - [@mkkellogg/gaussian-splats-3d](https://github.com/mkkellogg/GaussianSplats3D)：MIT。
 - [Poppins](https://fonts.google.com/specimen/Poppins)：SIL OFL 1.1（见 `apps/demo/public/fonts/`）。

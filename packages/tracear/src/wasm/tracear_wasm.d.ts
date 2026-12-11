@@ -22,12 +22,64 @@ export class Engine {
      * zero velocities. Same result layout.
      */
     detect_rgba(rgba: Uint8Array, width: number, height: number): Float64Array;
+    /**
+     * Matching constants: [max distance, ratio, second-best min distance px].
+     */
+    detector_params(): Float64Array;
+    /**
+     * Current served focal ratio (f / long side), locked or calibrated.
+     */
+    focal_ratio(): number;
+    /**
+     * Whether the focal ratio is currently locked by the caller.
+     */
+    is_focal_locked(): boolean;
     marker_count(): number;
+    /**
+     * A marker's descriptors as 8 u32 words each (upload once, keep on GPU).
+     */
+    marker_descriptors(index: number): Uint32Array;
+    /**
+     * A marker's descriptor positions as [x, y] f32 pairs (marker space).
+     */
+    marker_positions(index: number): Float32Array;
     /**
      * Marker native size as [width, height] for overlay drawing.
      */
     marker_size(index: number): Uint32Array;
     constructor();
+    /**
+     * Marker indices that need detection this frame.
+     */
+    pending_attempts(): Uint32Array;
+    /**
+     * Descriptors of the pending frame, 8 u32 words each (Q × 8).
+     */
+    pending_descriptors(): Uint32Array;
+    /**
+     * Trained descriptor count per pending attempt (same order as attempts).
+     */
+    pending_train_counts(): Uint32Array;
+    /**
+     * Phase A on an RGBA frame: tracking + detection scheduling + shared
+     * feature extraction. Inspect the work with `pending_*` getters, then
+     * call `process_end` (external matches) or `process_end_cpu`.
+     */
+    process_begin_rgba(rgba: Uint8Array, width: number, height: number, timestamp: number): void;
+    /**
+     * Phase A from a VideoFrame Y plane; see [`process_yplane`](Self::process_yplane).
+     */
+    process_begin_yplane(y: Uint8Array, stride: number, width: number, height: number, out_width: number, out_height: number, timestamp: number): void;
+    /**
+     * Phase B with externally computed matches: flat records
+     * `[marker, query, train, distance]` (u32). Returns the same layout as
+     * `process_rgba`.
+     */
+    process_end(records: Uint32Array): Float64Array;
+    /**
+     * Phase B with in-engine matching (CPU fallback for the split path).
+     */
+    process_end_cpu(): Float64Array;
     /**
      * Stateful processing of a live RGBA frame: detect<->track, pose
      * estimation, SE(3) filtering. `timestamp` is the frame's capture time
@@ -48,10 +100,16 @@ export class Engine {
     reset(): void;
     /**
      * Freeze the focal estimate at `ratio` (f / long side), e.g. from the
-     * camera's hardware intrinsics and current zoom. `ratio <= 0` resumes
-     * self-calibration.
+     * camera's hardware intrinsics and current zoom. A finite `ratio > 0`
+     * locks; `ratio <= 0` resumes self-calibration. Non-finite input is
+     * ignored (NaN used to unlock accidentally, since `NaN > 0.0` is false).
      */
     set_focal_ratio(ratio: number): void;
+    /**
+     * Max full-detection attempts per frame across all lost markers.
+     * 0 disables new detections (tracking still runs).
+     */
+    set_max_detect_per_frame(n: number): void;
     /**
      * Cap the number of simultaneously tracked markers (0 = unlimited).
      * With 1 the session is exclusive: once a target is acquired, no other
@@ -59,6 +117,10 @@ export class Engine {
      * mode for "one target at a time" experiences.
      */
     set_max_tracked(n: number): void;
+    /**
+     * Cap on recently-lost markers retried per frame (within the budget).
+     */
+    set_priority_attempts(n: number): void;
 }
 
 /**
@@ -75,14 +137,28 @@ export interface InitOutput {
     readonly engine_add_marker: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly engine_add_markers: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly engine_detect_rgba: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly engine_detector_params: (a: number) => [number, number];
+    readonly engine_focal_ratio: (a: number) => number;
+    readonly engine_is_focal_locked: (a: number) => number;
     readonly engine_marker_count: (a: number) => number;
+    readonly engine_marker_descriptors: (a: number, b: number) => [number, number];
+    readonly engine_marker_positions: (a: number, b: number) => [number, number];
     readonly engine_marker_size: (a: number, b: number) => [number, number];
     readonly engine_new: () => number;
+    readonly engine_pending_attempts: (a: number) => [number, number];
+    readonly engine_pending_descriptors: (a: number) => [number, number];
+    readonly engine_pending_train_counts: (a: number) => [number, number];
+    readonly engine_process_begin_rgba: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly engine_process_begin_yplane: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
+    readonly engine_process_end: (a: number, b: number, c: number) => [number, number];
+    readonly engine_process_end_cpu: (a: number) => [number, number];
     readonly engine_process_rgba: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly engine_process_yplane: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly engine_reset: (a: number) => void;
     readonly engine_set_focal_ratio: (a: number, b: number) => void;
+    readonly engine_set_max_detect_per_frame: (a: number, b: number) => void;
     readonly engine_set_max_tracked: (a: number, b: number) => void;
+    readonly engine_set_priority_attempts: (a: number, b: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __externref_table_dealloc: (a: number) => void;

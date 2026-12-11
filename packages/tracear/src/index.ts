@@ -7,7 +7,27 @@
  */
 import { Emitter } from "./events";
 import { mat4FromPose, quatAngle, quatSlerp, type Quat, type Vec3 } from "./math";
-import type { ReadyMessage, ResultMessage, ErrorMessage, FallbackMessage } from "./worker";
+import type {
+  ReadyMessage,
+  ResultMessage,
+  ErrorMessage,
+  FallbackMessage,
+  FocalRatioMessage,
+  GpuFallbackMessage,
+} from "./worker";
+import type { TracearErrorCode } from "./worker";
+
+export type { TracearErrorCode } from "./worker";
+
+/** Error from the SDK or its worker, with a stable machine-readable code. */
+export class TracearError extends Error {
+  readonly code?: TracearErrorCode;
+  constructor(message: string, code?: TracearErrorCode) {
+    super(message);
+    this.name = "TracearError";
+    this.code = code;
+  }
+}
 
 export type Homography = Float64Array;
 
@@ -39,6 +59,20 @@ export interface TracearConfig {
   lostAfterMisses?: number;
   /** Extra getUserMedia video constraints (merged over the defaults). */
   videoConstraints?: MediaTrackConstraints;
+  /** Initial focal lock (f / long side), applied before the first frame.
+   * Derived from hardware intrinsics × zoom, e.g. f_px / max(width, height).
+   * Typical range 0.4–2.5; omit to use online self-calibration. */
+  initialFocalRatio?: number;
+  /** Try the WebGPU descriptor matcher (default true). The wasm path remains
+   * the fallback and is used automatically when WebGPU is unavailable. */
+  preferGpu?: boolean;
+  /** Max full-detection attempts per frame across lost markers (default 2).
+   * Each attempt matches the frame descriptors against one marker, so this
+   * bounds the matcher work per frame. */
+  maxDetectPerFrame?: number;
+  /** Max recently-lost markers retried per frame, within the budget
+   * (default 2). */
+  priorityAttempts?: number;
 }
 
 /**
@@ -104,7 +138,18 @@ export type TracearEvents = {
   targetFound: { index: number };
   targetLost: { index: number };
   update: UpdateEvent;
-  error: { message: string };
+  /** Focal ratio changed — by calibration, an explicit lock, or an unlock. */
+  focalRatioChange: {
+    ratio: number | null;
+    locked: boolean;
+    source: "calibration" | "lock" | "unlock";
+  };
+  /** The WebGPU matcher failed and the wasm path took over. */
+  gpuFallback: { message: string };
+  /** Every processed frame (including frames where no target was found),
+   * useful for latency diagnostics and benchmarks. */
+  frameProcessed: { ms: number; timestamp: number; width: number; height: number };
+  error: { message: string; code?: TracearErrorCode };
 };
 
 interface TargetState {
@@ -136,12 +181,18 @@ export class Tracear {
   private lastPoses: ({ pose: PoseData; timestamp: number; emaSpeed: number; emaAngSpeed: number } | null)[] = [];
   /** Presentation-side rotation state for render smoothing (per target). */
   private renderQuats: (Quat | null)[] = [];
-  private focalRatio = 0;
+  private focalRatioValue = 0;
+  private focalLockedValue = false;
+  private gpuBackend = false;
   private lastProcessW = 0;
   private lastProcessH = 0;
 
   private constructor(config: TracearConfig, worker: Worker, markerSizes: [number, number][]) {
     this.config = { maxProcessSize: 640, lostAfterMisses: 8, ...config };
+    if (config.initialFocalRatio !== undefined && Number.isFinite(config.initialFocalRatio) && config.initialFocalRatio > 0) {
+      this.focalRatioValue = config.initialFocalRatio;
+      this.focalLockedValue = true;
+    }
     this.worker = worker;
     this.targets = markerSizes.map(([width, height]) => ({ found: false, misses: 0, width, height }));
     this.lastPoses = markerSizes.map(() => null);
@@ -152,7 +203,11 @@ export class Tracear {
     this.video.autoplay = true;
     this.video.style.display = "block";
     this.video.style.width = "100%";
-    this.worker.onmessage = (ev: MessageEvent<ResultMessage | ErrorMessage | FallbackMessage>) => {
+    this.worker.onmessage = (
+      ev: MessageEvent<
+        ResultMessage | ErrorMessage | FallbackMessage | FocalRatioMessage | GpuFallbackMessage
+      >,
+    ) => {
       if (ev.data.type === "result") {
         const { requestId } = ev.data;
         if (requestId !== undefined) {
@@ -161,13 +216,24 @@ export class Tracear {
         } else {
           this.onResult(ev.data);
         }
+      } else if (ev.data.type === "focalRatio") {
+        if (ev.data.ratio !== null) this.focalRatioValue = ev.data.ratio;
+        this.focalLockedValue = ev.data.locked;
+        this.emitter.emit("focalRatioChange", {
+          ratio: this.focalRatio,
+          locked: this.focalLockedValue,
+          source: ev.data.locked ? "lock" : "unlock",
+        });
+      } else if (ev.data.type === "gpuFallback") {
+        this.gpuBackend = false;
+        this.emitter.emit("gpuFallback", { message: ev.data.message });
       } else if (ev.data.type === "fallback") {
         // The VideoFrame fast path is unusable (format/API) — bitmaps next.
         this.useVideoFramePath = false;
         this.inflight = false;
       } else if (ev.data.type === "error") {
         this.inflight = false; // never let a failed frame stall the pump
-        this.emitter.emit("error", { message: ev.data.message });
+        this.emitter.emit("error", { message: ev.data.message, code: ev.data.code });
       }
     };
   }
@@ -191,7 +257,9 @@ export class Tracear {
     const ready = new Promise<ReadyMessage>((resolve, reject) => {
       worker.onmessage = (ev: MessageEvent<ReadyMessage | ErrorMessage>) => {
         if (ev.data.type === "ready") resolve(ev.data);
-        else if (ev.data.type === "error") reject(new Error(`tracear: worker init failed: ${ev.data.message}`));
+        else if (ev.data.type === "error") {
+          reject(new TracearError(`tracear: worker init failed: ${ev.data.message}`, ev.data.code));
+        }
       };
       worker.onerror = (e) => reject(new Error(`tracear: worker failed to load: ${e.message}`));
     });
@@ -199,11 +267,26 @@ export class Tracear {
     // markers); the worker consumes them as targets expand, padding with 1.0.
     const widths = config.targetWidthsMeters ?? [];
     worker.postMessage(
-      { type: "init", markers, widths, maxTracked: config.maxTracked ?? 0 },
+      {
+        type: "init",
+        markers,
+        widths,
+        maxTracked: config.maxTracked ?? 0,
+        preferGpu: config.preferGpu ?? true,
+        ...(config.maxDetectPerFrame !== undefined
+          ? { maxDetectPerFrame: config.maxDetectPerFrame }
+          : {}),
+        ...(config.priorityAttempts !== undefined
+          ? { priorityAttempts: config.priorityAttempts }
+          : {}),
+        ...(config.initialFocalRatio !== undefined ? { focalRatio: config.initialFocalRatio } : {}),
+      },
       markers,
     );
     const readyMsg = await ready;
-    return new Tracear(config, worker, readyMsg.markerSizes);
+    const tracker = new Tracear(config, worker, readyMsg.markerSizes);
+    tracker.gpuBackend = readyMsg.gpu;
+    return tracker;
   }
 
   on<K extends keyof TracearEvents>(event: K, cb: (e: TracearEvents[K]) => void): () => void {
@@ -368,11 +451,48 @@ export class Tracear {
     return mat4FromPose(q, p);
   }
 
+  /** Current focal ratio (f / long side), or null before the first result. */
+  get focalRatio(): number | null {
+    return this.focalRatioValue > 0 ? this.focalRatioValue : null;
+  }
+
+  /** Whether the focal ratio is currently locked by the caller. */
+  get focalLocked(): boolean {
+    return this.focalLockedValue;
+  }
+
+  /** Matcher backend actually in use: WebGPU when available, else wasm. */
+  get backend(): "webgpu" | "wasm" {
+    return this.gpuBackend ? "webgpu" : "wasm";
+  }
+
+  /**
+   * Freeze the focal estimate at `ratio` (f / long side), e.g. hardware focal
+   * × current zoom, or `f_px / max(captureWidth, captureHeight)`. While
+   * locked the online self-calibration is ignored, so overlays stop
+   * rescaling when the estimate steps. Typical range: 0.4–2.5.
+   *
+   * The lock persists across `stop()`/`reset()`; call `clearFocalRatio()` to
+   * resume self-calibration. Changing it while a pose filter is warm causes
+   * a one-time visual jump.
+   */
+  setFocalRatio(ratio: number): void {
+    if (!Number.isFinite(ratio) || ratio <= 0) {
+      throw new RangeError("tracear: focal ratio must be a finite number > 0");
+    }
+    this.worker.postMessage({ type: "setFocalRatio", ratio });
+  }
+
+  /** Resume online focal self-calibration from the existing samples. */
+  clearFocalRatio(): void {
+    this.worker.postMessage({ type: "setFocalRatio", ratio: null });
+  }
+
   /** Latest camera intrinsics estimate (null before the first result). */
   intrinsics(): CameraIntrinsics | null {
-    if (!this.focalRatio || !this.lastProcessW) return null;
+    if (!this.focalRatioValue || !this.lastProcessW) return null;
     // focalRatio is defined against the LONG side (orientation-invariant).
-    const f = this.focalRatio * Math.max(this.lastProcessW, this.lastProcessH);
+    const f = this.focalRatioValue * Math.max(this.lastProcessW, this.lastProcessH);
     return {
       fx: f,
       fy: f,
@@ -535,11 +655,35 @@ export class Tracear {
     this.inflight = false;
     this.lastProcessW = msg.width;
     this.lastProcessH = msg.height;
+    this.emitter.emit("frameProcessed", {
+      ms: msg.ms,
+      timestamp: msg.timestamp,
+      width: msg.width,
+      height: msg.height,
+    });
+    // Slot 36 is served on every frame, including not-found frames. Reading
+    // it here (instead of only in the found branch) keeps intrinsics() fresh
+    // while the target is lost or being re-acquired.
+    if (this.targets.length) {
+      const ratio = msg.data[RESULT_STRIDE + 36];
+      if (
+        ratio > 0 &&
+        !this.focalLockedValue &&
+        (this.focalRatioValue === 0 ||
+          Math.abs(ratio - this.focalRatioValue) / this.focalRatioValue > 0.01)
+      ) {
+        this.focalRatioValue = ratio;
+        this.emitter.emit("focalRatioChange", {
+          ratio,
+          locked: false,
+          source: "calibration",
+        });
+      }
+    }
     for (let i = 0; i < this.targets.length; i++) {
       const state = this.targets[i];
       const update = this.parseUpdate(msg, i);
       if (update) {
-        this.focalRatio = msg.data[i * RESULT_STRIDE + 36];
         if (update.pose) {
           // Instantaneous speed from consecutive RAW poses: responds within
           // one frame of motion starting — the filtered velocity estimate
